@@ -99,6 +99,8 @@ flowchart LR
 
 The backend runs its background jobs in the same process as the HTTP server. Jobs can be turned off with `JOBS_ENABLED=false`.
 
+The sign-in flow (one-time code, short-lived access token, single-use refresh token) and the offline report queue are drawn step by step in [docs/auth-and-sync.md](docs/auth-and-sync.md).
+
 ---
 
 ## Database design
