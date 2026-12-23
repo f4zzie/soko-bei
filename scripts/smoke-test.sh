@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016  # jq programs are deliberately single-quoted; $c/$m are jq variables passed with --arg
 # End-to-end smoke test for the Soko Bei backend.
 #
-# Requires the backend running with DEV_MODE=true (OTP code 000000 is accepted).
+# Requires the backend running with DEV_MODE=true (OTP code 000000 is accepted for synthetic numbers).
 # Usage:
 #   BASE_URL=http://localhost:8080 ADMIN_TOKEN=dev-admin-token scripts/smoke-test.sh
 #
@@ -14,7 +14,8 @@ set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
 ADMIN_TOKEN="${ADMIN_TOKEN-dev-admin-token}"
-PHONE="${SMOKE_PHONE:-0712345678}"
+# The dev code only works for the synthetic numbers in DEV_OTP_PHONES.
+PHONE="${SMOKE_PHONE:-0700002099}"
 OTP_CODE="000000"
 MARKET="wakulima"
 COMMODITY="tomatoes"

@@ -71,7 +71,7 @@ class AuthService(
     suspend fun verifyOtp(rawPhone: String, code: String): AuthTokens {
         val phone = phoneOrThrow(rawPhone)
         phoneLocks.computeIfAbsent(phone) { Mutex() }.withLock {
-            if (config.devMode && code == DEV_CODE) {
+            if (code == DEV_CODE && config.devOtpAllowed(phone)) {
                 log.warn("DEV_MODE login with fixed code for {}", Phone.mask(phone))
             } else {
                 val otp = otps.get(phone)
@@ -94,11 +94,27 @@ class AuthService(
         return AuthTokens(tokens.issueAccess(userId), refreshToken, TokenService.ACCESS_TTL_SECONDS)
     }
 
+    /**
+     * Rotates the refresh token: the presented token is marked used and a new one is returned with the access token.
+     * Presenting a token that was already used means it was copied, so every refresh token of that user is revoked
+     * and the user has to log in again.
+     */
     suspend fun refresh(refreshToken: String): AccessTokenResponse {
-        val (userId, expiresAt) = refresh.find(sha256(refreshToken)) ?: throw ApiException.unauthorized("invalid refresh token")
-        if (!expiresAt.isAfter(calendar.now())) throw ApiException.unauthorized("refresh token expired")
-        if (users.get(userId) == null) throw ApiException.unauthorized("account no longer exists")
-        return AccessTokenResponse(tokens.issueAccess(userId), TokenService.ACCESS_TTL_SECONDS)
+        val hash = sha256(refreshToken)
+        when (val r = refresh.consume(hash, calendar.now())) {
+            is RefreshTokenRepository.Consume.Reused -> {
+                refresh.revokeAllForUser(r.userId)
+                log.warn("Refresh token reuse detected; revoked all sessions for user {}", r.userId)
+                throw ApiException.unauthorized("invalid refresh token")
+            }
+            RefreshTokenRepository.Consume.Unknown -> throw ApiException.unauthorized("invalid refresh token")
+            is RefreshTokenRepository.Consume.Ok -> {
+                if (!r.expiresAt.isAfter(calendar.now())) throw ApiException.unauthorized("refresh token expired")
+                if (users.get(r.userId) == null) throw ApiException.unauthorized("account no longer exists")
+                val next = issueTokens(r.userId)
+                return AccessTokenResponse(next.accessToken, next.expiresIn, next.refreshToken)
+            }
+        }
     }
 
     suspend fun logout(refreshToken: String) {

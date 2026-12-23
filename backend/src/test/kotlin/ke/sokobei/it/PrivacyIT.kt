@@ -12,7 +12,7 @@ class PrivacyIT {
     private val local = "0718273645"
     private val forms = listOf(local, "+254718273645", "254718273645")
 
-    @Test fun `no read endpoint returns another user's phone number`() = withEnv {
+    @Test fun `no read endpoint returns another user's phone number`() = withEnv(tweak = { it.copy(metricsToken = TEST_METRICS_TOKEN) }) {
         val first = login(local)
         val second = login("0729384756")
         val mine = req(price = 4500)
@@ -39,6 +39,10 @@ class PrivacyIT {
             assertClean(p, "anonymous", get(p).bodyAsText())
             assertClean(p, "second user", get(p, second.token).bodyAsText())
         }
+        // The scraper's view of /metrics must not leak phone numbers either.
+        val scraped = get("/metrics", TEST_METRICS_TOKEN)
+        assertEquals(200, scraped.status.value)
+        assertClean("/metrics", "metrics scraper", scraped.bodyAsText())
         for (p in authenticated) {
             val r = get(p, second.token)
             assertEquals(200, r.status.value, p)
@@ -47,6 +51,6 @@ class PrivacyIT {
         // the report list must actually contain the first user's report, or the check above proves nothing
         val list = get("/v1/commodities/tomatoes/markets/wakulima/reports?month=$month", second.token).json<Page<ReportDto>>()
         assertTrue(list.items.any { it.reportId == mine.reportId })
-        assertEquals(paths.size * 2 + authenticated.size, checked)
+        assertEquals(paths.size * 2 + 1 + authenticated.size, checked)
     }
 }

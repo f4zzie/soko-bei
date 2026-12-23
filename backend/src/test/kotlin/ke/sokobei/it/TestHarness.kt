@@ -159,6 +159,9 @@ fun HttpRequestBuilder.jsonBody(body: Any) {
     setBody(IT_JSON.encodeToString(kotlinx.serialization.serializer(body.javaClass), body))
 }
 
+/** Bearer token for GET /metrics in tests that read it (the endpoint is disabled without one). */
+const val TEST_METRICS_TOKEN = "test-metrics-token-test-metrics-token-1234"
+
 val IT_JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 suspend inline fun <reified T> HttpResponse.json(): T = IT_JSON.decodeFromString(body<String>())
@@ -173,7 +176,10 @@ fun withEnv(
     val mongoCfg = TestMongo.newConfig()
     val cassandra = TestCassandra.newConfig()
     val config = tweak(AppConfig(cassandra = cassandra, mongo = MongoConfig(), devMode = devMode, adminToken = "test-admin", jobsEnabled = false,
-        jwtSecret = "test-secret-test-secret-test-secret-1234", reportsPerHour = 10_000, otpRequestsPer15Min = 3))
+        jwtSecret = "test-secret-test-secret-test-secret-1234", reportsPerHour = 10_000, otpRequestsPer15Min = 3,
+        // Test-only: every Kenyan mobile may use the dev code. requireSafeForProduction() refuses a prefix this broad,
+        // and DevOtpIT checks the real default allow-list.
+        devOtpPhones = listOf("+2547", "+2541")))
     val session = CassandraModule.connectAndMigrate(cassandra)
     try {
         val (mongoClient, mongo) = MongoModule.connect(mongoCfg)
