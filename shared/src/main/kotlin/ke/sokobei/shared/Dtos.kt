@@ -130,6 +130,8 @@ data class AuthTokens(
 data class AccessTokenResponse(
     @SerialName("access_token") val accessToken: String,
     @SerialName("expires_in") val expiresIn: Int,
+    /** The replacement refresh token. The one that was sent is used up. Null only from servers older than rotation. */
+    @SerialName("refresh_token") val refreshToken: String? = null,
 )
 
 @Serializable data class ConsentRequest(@SerialName("consent_version") val consentVersion: Int)

@@ -71,7 +71,7 @@ MONGO 'db.users.countDocuments()'                                # 0 on a fresh 
 ## 2. Consent and login (OTP 000000)
 
 1. Choose a language, tick the consent checkbox ("I agree that my price reports and phone number are stored as described."), press **Continue**. Expect the **Log in with your phone** screen.
-2. Enter a Kenyan number, e.g. `0712345678`, press **Send code**. The same screen then asks for the "6-digit code": enter `000000` and press **Verify**. (There is also a **Not now** button; do not use it for this test. The backend allows only 3 code requests per phone per 15 minutes, and sections 8 and 10 may each need another login, so do not request codes needlessly.)
+2. Enter a synthetic demo number, e.g. `0700002099` (the dev code only works for the numbers in `DEV_OTP_PHONES`), press **Send code**. The same screen then asks for the "6-digit code": enter `000000` and press **Verify**. (There is also a **Not now** button; do not use it for this test. The backend allows only 3 code requests per phone per 15 minutes, and sections 8 and 10 may each need another login, so do not request codes needlessly.)
 3. Expect to land on the Markets tab ("Prices today").
 
 Backend:
@@ -191,6 +191,8 @@ docker compose logs backend | grep -E "POST - /v1/(reports|auth/refresh) " | tai
 ```
 
 **Natural: wait 16 minutes** after login with the app in the background, then submit online and look for the same three log lines.
+
+**Rotation:** each refresh replaces the refresh token. After a refresh, `MONGO 'db.refresh_tokens.countDocuments({used_at: {$exists: false}})'` is still `1` for this phone's account; the used token stays stored (marked `used_at`) only until its 30-day expiry, so that a replayed copy can be detected. Replaying a used token logs `Refresh token reuse detected` and logs this phone out everywhere.
 
 **Refresh failure:** `MONGO 'db.refresh_tokens.deleteMany({})'`, then restart the backend with yet another secret (the phone now holds a token signed with the previous one, so reusing the same secret would not force a 401), for example `JWT_SECRET=third-dev-secret-third-dev-secret-123456 docker compose up -d backend`, and submit a report. Expect the report to stay **Pending** (its pending text says it is waiting until you are online and logged in). The app does not pop up a login prompt: Settings now shows "You are not logged in." with a **Log in** button. Log in (code 000000, same number); the pending report then syncs. This adds one more row (13 in total). To return to the default secret afterwards: `docker compose up -d backend`.
 

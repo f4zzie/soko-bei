@@ -17,7 +17,7 @@ class HealthReportTest {
         assertEquals("ok", r.field("status"))
         assertEquals("up", r.field("cassandra"))
         assertEquals("up", r.field("mongodb"))
-        assertEquals("5.0.9", r.field("cassandra_version"))
+        assertFalse("cassandra_version" in r.body, "the public health check must not disclose database versions")
     }
 
     @Test
@@ -50,5 +50,17 @@ class HealthReportTest {
         assertEquals(HttpStatusCode.ServiceUnavailable, r.httpStatus)
         assertEquals("down", r.field("cassandra"))
         assertEquals("down", r.field("mongodb"))
+    }
+
+    @Test
+    fun `metrics authorisation needs a configured token and an exact bearer match`() {
+        assertFalse(metricsAuthorized("", "Bearer "))
+        assertFalse(metricsAuthorized("", null))
+        val t = "m".repeat(40)
+        assertFalse(metricsAuthorized(t, null))
+        assertFalse(metricsAuthorized(t, t))
+        assertFalse(metricsAuthorized(t, "Bearer " + t.dropLast(1)))
+        assertFalse(metricsAuthorized(t, "bearer $t"))
+        kotlin.test.assertTrue(metricsAuthorized(t, "Bearer $t"))
     }
 }

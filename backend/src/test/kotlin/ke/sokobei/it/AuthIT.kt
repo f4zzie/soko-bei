@@ -30,9 +30,11 @@ class AuthIT {
 
         val refreshed: AccessTokenResponse = client.post("/v1/auth/refresh") { jsonBody(RefreshRequest(tokens.refreshToken)) }.json()
         assertEquals(200, get("/v1/me", refreshed.accessToken).status.value)
+        val rotated = refreshed.refreshToken!!
+        assertNotEquals(tokens.refreshToken, rotated)
 
-        assertEquals(204, client.post("/v1/auth/logout") { jsonBody(RefreshRequest(tokens.refreshToken)) }.status.value)
-        assertEquals(401, client.post("/v1/auth/refresh") { jsonBody(RefreshRequest(tokens.refreshToken)) }.status.value)
+        assertEquals(204, client.post("/v1/auth/logout") { jsonBody(RefreshRequest(rotated)) }.status.value)
+        assertEquals(401, client.post("/v1/auth/refresh") { jsonBody(RefreshRequest(rotated)) }.status.value)
     }
 
     @Test fun `refresh token is stored hashed`() = withEnv {

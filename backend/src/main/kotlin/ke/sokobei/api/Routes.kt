@@ -1,6 +1,7 @@
 package ke.sokobei.api
 
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
@@ -56,7 +57,14 @@ fun Route.apiRoutes(s: Services, metrics: PrometheusMeterRegistry) {
         )
         call.respond(report.httpStatus, report.body)
     }
-    get("/metrics") { call.respondText(metrics.scrape(), ContentType.parse("text/plain; version=0.0.4")) }
+    get("/metrics") {
+        // Disabled unless METRICS_TOKEN is set; then only a scraper holding the token may read it.
+        if (!metricsAuthorized(s.config.metricsToken, call.request.headers[HttpHeaders.Authorization])) {
+            call.respondError(HttpStatusCode.NotFound, ErrorCodes.NOT_FOUND, "not found")
+            return@get
+        }
+        call.respondText(metrics.scrape(), ContentType.parse("text/plain; version=0.0.4"))
+    }
 
     route("/v1") {
         authRoutes(s)
@@ -224,6 +232,12 @@ private fun Route.adminRoutes(s: Services) = route("/admin") {
 }
 
 
+/** Constant-time check of `Authorization: Bearer <token>` against [token]; an empty [token] means disabled. */
+fun metricsAuthorized(token: String, authorization: String?): Boolean {
+    if (token.isEmpty() || authorization == null || !authorization.startsWith("Bearer ")) return false
+    return java.security.MessageDigest.isEqual(authorization.removePrefix("Bearer ").toByteArray(), token.toByteArray())
+}
+
 class HealthReport(val httpStatus: HttpStatusCode, val body: kotlinx.serialization.json.JsonObject)
 
 /** Always yields a JSON body with a per-database status; 200 only when both stores answer, else 503. */
@@ -236,7 +250,6 @@ suspend fun healthReport(cassandraVersion: suspend () -> String?, mongoPing: sus
         put("dev_mode", devMode)
         put("cassandra", if (cassandra.isSuccess) "up" else "down")
         put("mongodb", if (mongoUp) "up" else "down")
-        cassandra.getOrNull()?.let { put("cassandra_version", it) }
     }
     return HealthReport(if (healthy) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable, body)
 }
