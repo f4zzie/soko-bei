@@ -173,7 +173,10 @@ fun withEnv(
     val mongoCfg = TestMongo.newConfig()
     val cassandra = TestCassandra.newConfig()
     val config = tweak(AppConfig(cassandra = cassandra, mongo = MongoConfig(), devMode = devMode, adminToken = "test-admin", jobsEnabled = false,
-        jwtSecret = "test-secret-test-secret-test-secret-1234", reportsPerHour = 10_000, otpRequestsPer15Min = 3))
+        jwtSecret = "test-secret-test-secret-test-secret-1234", reportsPerHour = 10_000, otpRequestsPer15Min = 3,
+        // Test-only: every Kenyan mobile may use the dev code. requireSafeForProduction() refuses a prefix this broad,
+        // and DevOtpIT checks the real default allow-list.
+        devOtpPhones = listOf("+2547", "+2541")))
     val session = CassandraModule.connectAndMigrate(cassandra)
     try {
         val (mongoClient, mongo) = MongoModule.connect(mongoCfg)

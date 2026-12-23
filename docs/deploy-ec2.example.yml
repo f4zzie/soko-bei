@@ -54,6 +54,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET:?set OTP_SECRET}
       ADMIN_TOKEN: ""
+      # Public demo server: the fixed dev code is limited to the synthetic demo numbers.
+      DEV_OTP_PHONES: "+2547000020,+25470090010"
       REPORT_MAX_AGE_DAYS: "14"
       JAVA_OPTS: "-Xmx512m -XX:MaxMetaspaceSize=256m"
     networks:
@@ -69,6 +71,14 @@ services:
       start_period: 60s
     restart: unless-stopped
     mem_limit: 1000m
+    # Container hardening: non-root image user, no extra privileges or capabilities, read-only root filesystem.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   cassandra-data:

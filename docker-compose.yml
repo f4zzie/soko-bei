@@ -9,7 +9,8 @@ services:
       MAX_HEAP_SIZE: ${CASSANDRA_MAX_HEAP:-768M}
       HEAP_NEWSIZE: ${CASSANDRA_HEAP_NEWSIZE:-128M}
     ports:
-      - "9042:9042"
+      # Local tools only: never publish the database on every interface.
+      - "127.0.0.1:9042:9042"
     volumes:
       - cassandra-data:/var/lib/cassandra
     healthcheck:
@@ -24,7 +25,7 @@ services:
     container_name: soko-mongo
     command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -54,10 +55,21 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret}
       OTP_SECRET: ${OTP_SECRET:-dev-only-otp-secret-change-me}
       ADMIN_TOKEN: ${ADMIN_TOKEN-dev-admin-token}
+      # The fixed dev code only works for these synthetic numbers (see README > Dev mode).
+      DEV_OTP_PHONES: ${DEV_OTP_PHONES:-+2547000020,+25470090010}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       REPORT_MAX_AGE_DAYS: ${REPORT_MAX_AGE_DAYS:-14}
       JAVA_OPTS: "-Xmx384m"
     ports:
       - "8080:8080"
+    # Container hardening: non-root image user, no extra privileges or capabilities, read-only root filesystem.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       # 200 only when the JVM is listening and both databases answer (503 otherwise)
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/health >/dev/null"]

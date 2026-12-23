@@ -74,4 +74,36 @@ class StartupGuardTest {
         while (cause != null && cause !is IllegalStateException) cause = cause.cause
         assertTrue(cause?.message?.contains("Refusing to start with DEV_MODE=false") == true, "got: $ex")
     }
+
+    private fun devMessage(c: AppConfig) = assertFailsWith<IllegalStateException> { c.requireSafeForProduction() }.message!!
+
+    @Test fun `dev mode with the default synthetic allow-list starts`() =
+        AppConfig(devMode = true).requireSafeForProduction()
+
+    @Test fun `dev mode refuses an allow-list broad enough to cover real numbers`() {
+        listOf("+254", "+2547", "+25471", "+254712", "0712", "+255712345", "*").forEach {
+            assertContains(devMessage(AppConfig(devMode = true, devOtpPhones = listOf(it))), "DEV_OTP_PHONES", message = it)
+        }
+    }
+
+    @Test fun `dev mode refuses a real SMS provider`() {
+        assertContains(devMessage(AppConfig(devMode = true, smsProvider = "africastalking")), "SMS_PROVIDER")
+    }
+
+    @Test fun `an empty dev allow-list is allowed and disables the fixed code`() {
+        val c = AppConfig(devMode = true, devOtpPhones = emptyList())
+        c.requireSafeForProduction()
+        assertTrue(!c.devOtpAllowed("+254700002000"))
+    }
+
+    @Test fun `the fixed code never applies outside DEV_MODE`() {
+        assertTrue(!safe.devOtpAllowed("+254700002000"))
+        assertTrue(AppConfig(devMode = true).devOtpAllowed("+254700002000"))
+        assertTrue(!AppConfig(devMode = true).devOtpAllowed("+254712345678"))
+    }
+
+    @Test fun `a short metrics token is refused`() {
+        assertContains(message(safe.copy(metricsToken = "short")), "METRICS_TOKEN")
+        safe.copy(metricsToken = "m".repeat(32)).requireSafeForProduction()
+    }
 }
