@@ -73,8 +73,10 @@ object ApiClientFactory {
                         when {
                             resp.status.isSuccess() -> {
                                 val body: AccessTokenResponse = resp.body()
-                                tokens.updateAccess(body.accessToken)
-                                BearerTokens(body.accessToken, refresh)
+                                // The server rotates refresh tokens: the one just sent is used up.
+                                val nextRefresh = body.refreshToken
+                                if (nextRefresh != null) tokens.save(body.accessToken, nextRefresh) else tokens.updateAccess(body.accessToken)
+                                BearerTokens(body.accessToken, nextRefresh ?: refresh)
                             }
                             // Refresh token itself is invalid/expired -> session is over.
                             resp.status == HttpStatusCode.Unauthorized ||

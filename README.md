@@ -10,7 +10,7 @@ Traders and buyers report what a unit of a commodity (for example a crate of tom
 
 <img src="docs/screenshots/demo.gif" alt="Soko Bei demo" width="260">
 
-**Try it in one command** (Docker): `docker compose up -d --build --wait`, then `curl -s http://localhost:8080/health`. In dev mode the OTP code `000000` is accepted. Run `scripts/smoke-test.sh` for an end-to-end check.
+**Try it in one command** (Docker): `docker compose up -d --build --wait`, then `curl -s http://localhost:8080/health`. In dev mode the OTP code `000000` is accepted for the synthetic demo numbers only (for example `0700002099`). Run `scripts/smoke-test.sh` for an end-to-end check.
 
 **Unplugged phone presentation:** run `scripts/demo-up.sh` to seed demo prices, open a public HTTPS tunnel and put a verified staging APK on your Desktop. [Installation, airplane-mode demo and security notes](docs/presenting.md).
 
@@ -42,12 +42,12 @@ Market prices in Kenya differ a lot between towns and days, and farmers and smal
 ## Features
 
 **Backend**
-- Phone-number login with one-time codes; JWT access tokens and 30-day refresh tokens (revoked on logout or account deletion); consent tracking; account deletion that clears both databases.
+- Phone-number login with one-time codes; JWT access tokens and 30-day refresh tokens that rotate on every use, with reuse detection that revokes every session of the account (and revocation on logout or account deletion); consent tracking; account deletion that clears both databases.
 - Idempotent report submission: an identical retry returns 200, a conflicting resubmit returns 409.
 - Per-report unit conversion to KES per kg, with a versioned conversion table; business days follow Africa/Nairobi.
 - Daily median, latest price and report counts per market and commodity, plus a trend endpoint.
 - Background jobs that rebuild the derived tables, and an admin rebuild endpoint.
-- Rate limits, Prometheus metrics at `/metrics`, and a startup guard that refuses weak secrets outside dev mode.
+- Rate limits, Prometheus metrics at `/metrics` behind a bearer token (disabled when no token is set), and a startup guard that refuses weak secrets outside dev mode and a too-broad dev-code allow-list in dev mode. See [docs/security.md](docs/security.md).
 
 **Android app**
 - Jetpack Compose UI with a Room cache and an outbound report queue.
@@ -156,7 +156,7 @@ curl -s http://localhost:8080/health
 
 No `.env` file is needed: every value has a dev default in `docker-compose.yml`. To change one (for example `CASSANDRA_MAX_HEAP`), run `cp .env.example .env` first and edit it; compose reads `.env` automatically. `--wait` returns once all three services are healthy.
 
-Cassandra is published on `9042`, MongoDB on `27017`, the backend on `8080`. The compose file sets `DEV_MODE=true` by default, so OTP code `000000` is accepted. Do not use this in production.
+Cassandra is published on `9042`, MongoDB on `27017`, the backend on `8080`. Cassandra and MongoDB are bound to `127.0.0.1` only. The compose file sets `DEV_MODE=true` by default, so OTP code `000000` is accepted, but only for the synthetic numbers in `DEV_OTP_PHONES` (`0700002000`–`0700002099` and `0700900100`–`0700900109`). Any other number needs the real code from the log. Do not use this in production.
 
 ### Option B: Backend from Gradle, databases in Docker
 
@@ -218,7 +218,9 @@ Sources: `.env.example` (compose-level values), `backend/src/main/resources/appl
 | `MONGODB_URI` | `mongodb://localhost:27017` | MongoDB connection string (accounts, OTP codes, refresh tokens) |
 | `MONGODB_DATABASE` | `soko_bei` | MongoDB database name |
 | `MONGO_IMAGE` | `mongo:8` in compose; `mongo:8.0` in Testcontainers | MongoDB image override. CI and the verified local presentation use `mongo:7.0` for kernel compatibility; existing data must be compatible with the selected version |
-| `DEV_MODE` | `false` / `true` | Accepts OTP `000000` and logs OTP codes. Must be `false` in production |
+| `DEV_MODE` | `false` / `true` | Accepts OTP `000000` for numbers in `DEV_OTP_PHONES` and logs OTP codes. Must be `false` in production |
+| `DEV_OTP_PHONES` | `+2547000020,+25470090010` | E.164 prefixes that may use the dev code. Each needs at least 5 digits after `+254`, or startup fails. Empty disables the dev code |
+| `METRICS_TOKEN` | empty | Bearer token for `GET /metrics`. Empty disables the endpoint (404). 32+ characters when set with `DEV_MODE=false` |
 | `JWT_SECRET` | `change-me-change-me-change-me-change-me` / dev value | JWT signing secret. With `DEV_MODE=false`: non-default and 32+ characters or startup fails |
 | `OTP_SECRET` | `change-me-otp` / dev value | Secret used for OTP hashing. With `DEV_MODE=false`: non-default and 32+ characters or startup fails |
 | `ADMIN_TOKEN` | empty / `dev-admin-token` when unset | Value required in `X-Admin-Token` for admin routes. An explicitly empty value disables every admin route (403), including in compose. With `DEV_MODE=false` it must be 32+ characters when set |
@@ -248,7 +250,7 @@ Sources: `.env.example` (compose-level values), `backend/src/main/resources/appl
 
 Errors use the envelope `{"error": {"code", "message", "details"}}`.
 
-`GET /health` always returns a JSON body with the effective `dev_mode` and a status per database, and HTTP 200 only when both Cassandra and MongoDB answer (503 otherwise), for example `{"status":"ok","dev_mode":true,"cassandra":"up","mongodb":"up","cassandra_version":"5.0.9"}`. While the JVM is still starting it is not listening at all, so the compose healthcheck polls `/health` and `--wait` only returns once the backend is ready.
+`GET /health` always returns a JSON body with the effective `dev_mode` and a status per database, and HTTP 200 only when both Cassandra and MongoDB answer (503 otherwise), for example `{"status":"ok","dev_mode":true,"cassandra":"up","mongodb":"up"}`. It does not report database versions. `dev_mode` stays because the demo tooling refuses to write to a server that is not in dev mode. `GET /metrics` needs `Authorization: Bearer $METRICS_TOKEN`. While the JVM is still starting it is not listening at all, so the compose healthcheck polls `/health` and `--wait` only returns once the backend is ready.
 
 ---
 

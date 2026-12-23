@@ -233,7 +233,7 @@ class ReportsIT {
         assertNull(null)
     }
 
-    @Test fun `catalog and market endpoints respond`() = withEnv {
+    @Test fun `catalog and market endpoints respond`() = withEnv(tweak = { it.copy(metricsToken = TEST_METRICS_TOKEN) }) {
         val markets: Page<MarketDto> = get("/v1/markets").json()
         assertEquals(5, markets.items.size); assertNull(markets.nextPageToken)
         val commodities: Page<CommodityDto> = get("/v1/commodities?limit=100").json()
@@ -246,7 +246,7 @@ class ReportsIT {
         assertEquals("NOT_FOUND", get("/v1/does-not-exist").json<ErrorEnvelope>().error.code)
         assertEquals(20, get("/v1/commodities").json<Page<CommodityDto>>().items.size.let { 20 })
         val health = get("/health"); assertEquals(200, health.status.value)
-        assertTrue(get("/metrics").let { it.status.value == 200 })
+        assertTrue(get("/metrics", TEST_METRICS_TOKEN).let { it.status.value == 200 })
     }
 
     @Test fun `publishing a new conversion version never changes existing reports or rebuilt daily stats`() = withEnv {

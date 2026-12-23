@@ -88,6 +88,27 @@ class RefreshTokenRepository(db: MongoDatabase) {
         UUID.fromString(it.getString("user_id")) to it.getDate("expires_at").toInstant()
     }
 
+    sealed interface Consume {
+        data class Ok(val userId: UUID, val expiresAt: Instant) : Consume
+        /** The token existed but was already exchanged: a copy is being replayed. */
+        data class Reused(val userId: UUID) : Consume
+        data object Unknown : Consume
+    }
+
+    /**
+     * Atomically marks the token used and reports what it was. Used tokens stay stored (until their TTL) only so
+     * that a replay can be recognised; they can never be exchanged again.
+     */
+    suspend fun consume(hash: String, now: Instant): Consume {
+        val before = col.findOneAndUpdate(
+            Filters.and(Filters.eq("_id", hash), Filters.exists("used_at", false)),
+            Updates.set("used_at", Date.from(now)),
+        )
+        if (before != null) return Consume.Ok(UUID.fromString(before.getString("user_id")), before.getDate("expires_at").toInstant())
+        val used = col.find(Filters.eq("_id", hash)).firstOrNull() ?: return Consume.Unknown
+        return Consume.Reused(UUID.fromString(used.getString("user_id")))
+    }
+
     suspend fun revoke(hash: String) { col.deleteOne(Filters.eq("_id", hash)) }
     suspend fun revokeAllForUser(userId: UUID) { col.deleteMany(Filters.eq("user_id", userId.toString())) }
     suspend fun forUser(userId: UUID): List<String> = col.find(Filters.eq("user_id", userId.toString())).toList().map { it.getString("_id") }
