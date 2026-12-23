@@ -97,7 +97,7 @@ class JobsIT {
         assertEquals(listOf("2026-10-30", "2026-11-02"), days)
     }
 
-    @Test fun `daily stats job is idempotent and a failure is recorded`() = withEnv {
+    @Test fun `daily stats job is idempotent and a failure is recorded`() = withEnv(tweak = { it.copy(metricsToken = TEST_METRICS_TOKEN) }) {
         val l = login()
         submit(l.token, req(msAgo = Duration.ofDays(2).toMillis()))
         assertTrue(services.dailyStatsJob.run()); assertTrue(services.dailyStatsJob.run())
@@ -106,7 +106,7 @@ class JobsIT {
         assertEquals(clock.instant(), s.getInstant("last_success_at")); assertEquals(null, s.getString("last_error"))
         // metrics expose the job
         services.jobRunner.register("daily_stats")
-        val metrics = get("/metrics").let { kotlinx.coroutines.runBlocking { it.bodyAsText() } }
+        val metrics = get("/metrics", TEST_METRICS_TOKEN).let { kotlinx.coroutines.runBlocking { it.bodyAsText() } }
         assertTrue(metrics.contains("soko_job_last_success_timestamp_seconds"), metrics.take(200))
         assertTrue(metrics.contains("soko_job_lag_seconds"))
     }

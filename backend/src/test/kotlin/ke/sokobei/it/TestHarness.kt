@@ -159,6 +159,9 @@ fun HttpRequestBuilder.jsonBody(body: Any) {
     setBody(IT_JSON.encodeToString(kotlinx.serialization.serializer(body.javaClass), body))
 }
 
+/** Bearer token for GET /metrics in tests that read it (the endpoint is disabled without one). */
+const val TEST_METRICS_TOKEN = "test-metrics-token-test-metrics-token-1234"
+
 val IT_JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 suspend inline fun <reified T> HttpResponse.json(): T = IT_JSON.decodeFromString(body<String>())
